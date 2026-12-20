@@ -7,16 +7,16 @@ alias cls="clear && printf '\e[3J'"
 alias mkdir='mkdir -p'
 
 # Better ls
-alias ls='eza --icons'
+alias ls='eza --icons=auto'
 
 # Detailed listing
-alias ll='eza -lh --icons --git'
+alias ll='eza -lh --icons=auto --git'
 
 # Detailed listing including hidden files
-alias la='eza -lah --icons --git'
+alias la='eza -lah --icons=auto --git'
 
 # Tree view
-alias tree='eza --tree --icons'
+alias tree='eza --tree --icons=auto'
 
 alias diff='diff --color=auto'
 

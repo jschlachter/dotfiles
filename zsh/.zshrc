@@ -83,9 +83,15 @@ if [[ -f /opt/homebrew/opt/fzf/shell/key-bindings.zsh ]]; then
 fi
 
 # Ubuntu
-if [[ -f //usr/share/doc/fzf/examples/key-bindings.zsh ]]; then
+if [[ -f /usr/share/doc/fzf/examples/key-bindings.zsh ]]; then
   source /usr/share/doc/fzf/examples/key-bindings.zsh
   source /usr/share/doc/fzf/examples/completion.zsh
+fi
+
+# Fedora
+if [[ -f /usr/share/fzf/shell/key-bindings.zsh ]]; then
+  source /usr/share/fzf/shell/key-bindings.zsh
+  source /usr/share/fzf/shell/completion.zsh
 fi
 
 # =========================================================
@@ -111,7 +117,8 @@ source "$ZDOTDIR/prompt.zsh"
 # PNPM
 # =========================================================
 export PNPM_HOME="$XDG_DATA_HOME/pnpm"
-export PATH="$PNPM_HOME:$PATH"
+typeset -U path  # keep PATH entries unique
+path=("$PNPM_HOME/bin" "$PNPM_HOME" $path)
 
 #export PNPM_HOME = "$HOME/Library/pnpm"
 #case ":$PATH:" in
@@ -129,11 +136,3 @@ export NVM_DIR="$HOME/.nvm"
 #export NVM_DIR="$([ -z "${XDG_CONFIG_HOME-}" ] && printf %s "${HOME}/.nvm" || printf %s "${XDG_CONFIG_HOME}/nvm")"
 #  [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh" --no-use # This loads nvm, without auto-using the default version
 #  [ -s "$NVM_DIR/bash_completion" ] && \. "$NVM_DIR/bash_completion"  # This loads nvm bash_completion
-
-# pnpm
-export PNPM_HOME="/Users/jschlach/.local/share/pnpm"
-case ":$PATH:" in
-  *":$PNPM_HOME/bin:"*) ;;
-  *) export PATH="$PNPM_HOME/bin:$PATH" ;;
-esac
-# pnpm end

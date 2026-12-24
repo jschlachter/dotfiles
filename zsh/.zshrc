@@ -39,20 +39,27 @@ setopt NUMERIC_GLOB_SORT  # sort file10 after file9, not after file1
 eval "$(zoxide init zsh)"
 
 
-if [[ "$OSTYPE" == "darwin"* ]]; then
-  ZSH_PLUGIN_ROOT="$(brew --prefix)/share"
-else 
-  ZSH_PLUGIN_ROOT="/usr/share"
+# Plugin root: Homebrew's share dir on macOS (no slow `brew --prefix`), /usr/share on Linux
+if [[ "$OSTYPE" == darwin* ]]; then
+  if [[ -n "$HOMEBREW_PREFIX" ]]; then
+    ZSH_PLUGIN_ROOT="$HOMEBREW_PREFIX/share"
+  elif [[ -d /opt/homebrew ]]; then
+    ZSH_PLUGIN_ROOT="/opt/homebrew/share"   # Apple Silicon
+  else
+    ZSH_PLUGIN_ROOT="/usr/local/share"      # Intel
+  fi
+else
+  ZSH_PLUGIN_ROOT="/usr/share"              # Fedora / Ubuntu
 fi
 
 # Activate syntax highlighting
-if [[ -f /usr/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh ]]; then
-  source /usr/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh
+if [[ -f "$ZSH_PLUGIN_ROOT/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh" ]]; then
+  source "$ZSH_PLUGIN_ROOT/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh"
 fi
 
 # Activate auto suggestions
-if [[ -f /usr/share/zsh-autosuggestions/zsh-autosuggestions.zsh ]]; then
-  source /usr/share/zsh-autosuggestions/zsh-autosuggestions.zsh 
+if [[ -f "$ZSH_PLUGIN_ROOT/zsh-autosuggestions/zsh-autosuggestions.zsh" ]]; then
+  source "$ZSH_PLUGIN_ROOT/zsh-autosuggestions/zsh-autosuggestions.zsh"
 fi
 
 # =========================================================
@@ -129,10 +136,31 @@ path=("$PNPM_HOME/bin" "$PNPM_HOME" $path)
 # =========================================================
 # Node / NVM
 # =========================================================
-export NVM_DIR="$HOME/.nvm"
-  [ -s "/opt/homebrew/opt/nvm/nvm.sh" ] && \. "/opt/homebrew/opt/nvm/nvm.sh"  # This loads nvm
-  [ -s "/opt/homebrew/opt/nvm/etc/bash_completion.d/nvm" ] && \. "/opt/homebrew/opt/nvm/etc/bash_completion.d/nvm"  # This loads nvm bash_completion
+# Works with a git/curl install (~/.nvm, any OS) or Homebrew's nvm (macOS).
+# Prefer an existing ~/.nvm; otherwise fall back to the XDG location.
+if [[ -z "$NVM_DIR" ]]; then
+  if [[ -d "$HOME/.nvm" || ! -d "$XDG_CONFIG_HOME/nvm" ]]; then
+    export NVM_DIR="$HOME/.nvm"
+  else
+    export NVM_DIR="$XDG_CONFIG_HOME/nvm"
+  fi
+fi
 
-#export NVM_DIR="$([ -z "${XDG_CONFIG_HOME-}" ] && printf %s "${HOME}/.nvm" || printf %s "${XDG_CONFIG_HOME}/nvm")"
-#  [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh" --no-use # This loads nvm, without auto-using the default version
-#  [ -s "$NVM_DIR/bash_completion" ] && \. "$NVM_DIR/bash_completion"  # This loads nvm bash_completion
+() {
+  local brew_nvm=""
+  if [[ "$OSTYPE" == darwin* ]]; then
+    local prefix
+    for prefix in "$HOMEBREW_PREFIX" /opt/homebrew /usr/local; do
+      [[ -n "$prefix" && -s "$prefix/opt/nvm/nvm.sh" ]] && { brew_nvm="$prefix/opt/nvm"; break; }
+    done
+  fi
+
+  if [[ -s "$NVM_DIR/nvm.sh" ]]; then
+    source "$NVM_DIR/nvm.sh"
+    [[ -s "$NVM_DIR/bash_completion" ]] && source "$NVM_DIR/bash_completion"
+  elif [[ -n "$brew_nvm" ]]; then
+    [[ -d "$NVM_DIR" ]] || mkdir -p "$NVM_DIR"   # Homebrew nvm needs NVM_DIR to exist
+    source "$brew_nvm/nvm.sh"
+    [[ -s "$brew_nvm/etc/bash_completion.d/nvm" ]] && source "$brew_nvm/etc/bash_completion.d/nvm"
+  fi
+}

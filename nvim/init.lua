@@ -1,2 +1,2 @@
-require("jschlach.core")
-require("jschlach.lazy")
+-- bootstrap lazy.nvim, LazyVim and your plugins
+require("config.lazy")

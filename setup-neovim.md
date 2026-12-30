@@ -24,6 +24,7 @@
 - `tree-sitter` CLI and a C compiler: `nvim-treesitter`’s main branch builds parsers locally.
 - `curl` and `tar`: parser and blink.cmp binary downloads
 - `Node.js` + npm: `Mason` installs most language servers through npm.
+- `go`: `Mason` builds `gopls`, `goimports`, and `delve` with it, and the test runner calls it.
 - `ripgrep` and `fd`: back the text search and file finder.
 - `lazygit` and `git-delta`: the git UI and its diff renderer.
 - `pngpaste` and ImageMagick: pasting and showing images in Markdown (step 8).
@@ -226,8 +227,8 @@ The *snacks.nvim* picker
 ## 4. Syntax
 ### 4.1 Treesitter
 ~[nvim-treesitter](https://github.com/nvim-treesitter/nvim-treesitter?ref=devas.life)~, main branch.
-* Ensures 38 parsers:
-  * astro, bash, c, cmake, cpp, css, diff, fish, gitignore, go, graphql, html, http, java, javascript, jsdoc, json, lua, luadoc, luap, markdown, markdown_inline, php, printf, python, query, regex, rust, scss, sql, svelte, toml, tsx, typescript, vim, vimdoc, xml, yaml
+* Ensures 42 parsers:
+  * astro, bash, c, cmake, cpp, css, diff, fish, gitignore, go, gomod, gosum, gotmpl, gowork, graphql, html, http, java, javascript, jsdoc, json, lua, luadoc, luap, markdown, markdown_inline, php, printf, python, query, regex, rust, scss, sql, svelte, toml, tsx, typescript, vim, vimdoc, xml, yaml
 * A FileType autocmd starts highlighting and Treesitter indent whenever a parser exists.
 * `:TSUpdate` runs on the PackChanged event.
   * Parsers stay in sync with the plugin version.
@@ -240,11 +241,13 @@ The *snacks.nvim* picker
 ## 5. Code smarts
 ### 5.1 Language servers
 ~[Mason](https://github.com/mason-org/mason.nvim?ref=devas.life)~ + ~[mason-tool-installer](https://github.com/WhoIsSethDaniel/mason-tool-installer.nvim?ref=devas.life)~ install on start, and never auto-update:
-* Servers: lua-language-server, vtsls, eslint-lsp, oxlint, tailwindcss-language-server, css-lsp, rust-analyzer, marksman
-* Formatters: prettier, prettierd, oxfmt, stylua, shfmt
+* Servers: lua-language-server, vtsls, eslint-lsp, oxlint, tailwindcss-language-server, css-lsp, rust-analyzer, marksman, gopls, golangci-lint-langserver
+* Formatters: prettier, prettierd, oxfmt, stylua, shfmt, goimports
+* Linters: golangci-lint, run by golangci-lint-langserver
+* Debuggers: delve (9.3)
 
 ~[nvim-lspconfig](https://github.com/neovim/nvim-lspconfig?ref=devas.life)~ supplies defaults.
-* Servers are turned on with `vim.lsp.enable`: eslint, oxlint, lua_ls, cssls, vtsls, tailwindcss, rust_analyzer, marksman.
+* Servers are turned on with `vim.lsp.enable`: eslint, oxlint, lua_ls, cssls, vtsls, tailwindcss, rust_analyzer, marksman, gopls, golangci_lint_ls.
 * Every server gets file-rename support (`didRename` / `willRename`).
 
 ### 5.2 Diagnostics look
@@ -266,6 +269,11 @@ Per-server settings live in `after/lsp/<name>.lua`. Neovim 0.12 merges these a
 * **lua_ls**: knows the Neovim runtime, shows param-type hints, silences a few noisy checks.
 * **cssls**: ignores empty rules.
 * **oxlint**: starts with `oxlint --lsp`.
+* **gopls**:
+  * Completing a function call fills in placeholders for its parameters.
+  * Inlay hints show parameter names only.
+  * `staticcheck` is **off**, since golangci-lint already runs it and each problem would show twice.
+* **golangci_lint_ls**: no overrides. It picks up the project's `.golangci.yml` when there is one.
 
 ### 5.4 Completion
 ~[blink.cmp](https://github.com/saghen/blink.cmp?ref=devas.life)~, version `^1`, `enter` preset: Enter accepts.
@@ -273,7 +281,7 @@ Per-server settings live in `after/lsp/<name>.lua`. Neovim 0.12 merges these a
 * Auto-brackets after functions. Docs pop up after **200 ms**.
 * Menu items are colorized by Treesitter, with kind icons from the shared icon set.
 * Ghost text is **off**.
-  * Copilot already shows inline suggestions, and two ghost texts would clash.
+  * The menu already shows the suggestions.
 * In the command line, the menu opens by itself for `:` commands only, with nothing preselected.
 
 ### 5.5 Pairs
@@ -288,9 +296,11 @@ Per-server settings live in `after/lsp/<name>.lua`. Neovim 0.12 merges these a
 | lua | stylua |
 | sh | shfmt |
 | fish | fish_indent |
+| go | goimports |
 
 * oxfmt runs only when the project has an oxfmt config, like `.oxfmtrc.json` or a Vite+ `vite.config.ts`.
   * Projects using prettier keep their own formatter.
+* goimports formats like `gofmt`, and also adds missing imports and removes unused ones.
 * `:ToggleFormatter` turns format-on-save off or back on for the current buffer, with a notification.
   * The command lives in `config/commands.lua`.
 
@@ -456,3 +466,49 @@ All live in `plugins/keymaps.lua`. Following links and backlinks use the LSP key
 - Graph view, canvas, and Obsidian community plugins.
 - Tag browsing and templates.
 - Sync is left to the Obsidian app or git.
+
+## 9. Go
+The language server, linter, formatter, and parsers for Go are set up with the others in steps 4.1, 5.1, 5.3, and 5.6. This step adds what only Go needs.
+
+### 9.1 Editing feel
+- Indentation is **tabs**, shown **4** columns wide.
+  - Neovim's built-in Go filetype plugin already turns `expandtab` off and makes `shiftwidth` follow `tabstop`, so only `tabstop` needs setting, to **4**. A FileType autocmd in `config/autocmds.lua` sets it.
+- `-` is **not** part of a word in Go buffers, unlike 1.2.
+  - `i-1` is an expression, so `ciw` on `i` should change only `i`. A FileType autocmd in `config/autocmds.lua` sets it.
+- `vim.g.no_go_maps` is **on**, in `config/options.lua`.
+  - The built-in Go filetype plugin maps `]]` / `[[` to jump between functions, which would override the word jumps from 2.6.
+- Filling in a struct, adding struct tags, implementing an interface, and creating a test for a function are *gopls* code actions, on `<leader>ca` (5.7).
+  - No separate Go plugin is needed for them.
+
+### 9.2 Tests
+[neotest](https://github.com/nvim-neotest/neotest) with the [neotest-golang](https://github.com/fredrikaverpil/neotest-golang) adapter, set up in `plugins/test.lua`. They depend on [nvim-nio](https://github.com/nvim-neotest/nvim-nio) and [plenary.nvim](https://github.com/nvim-lua/plenary.nvim).
+- Passing and failing tests get an icon in the gutter, including table-driven subtests.
+- Failures also show as diagnostics on the failing line.
+- Tests run with `-race` and `-count=1`.
+  - Catches data races, and never shows a cached result.
+
+| **KEYS** | **ACTION** | **NOTES** |
+|---|---|---|
+| `<leader>tt` | Runs the nearest test |  |
+| `<leader>tf` | Runs the tests in the file |  |
+| `<leader>ta` | Runs all tests in the project |  |
+| `<leader>tl` | Reruns the last test |  |
+| `<leader>to` | Shows the test's output |  |
+| `<leader>ts` | Toggles the test summary |  |
+| `<leader>td` | Debugs the nearest test | Needs step 9.3. |
+
+### 9.3 Debugging
+[nvim-dap](https://github.com/mfussenegger/nvim-dap) with [nvim-dap-go](https://github.com/leoluz/nvim-dap-go), which runs `delve`, and [nvim-dap-view](https://github.com/igorlfs/nvim-dap-view) for the panel. Set up in `plugins/debug.lua`.
+- The panel shows variables, watches, the call stack, breakpoints, and the REPL. It opens when a session starts and closes when it ends.
+- Breakpoints and the current line are marked in the gutter with icons.
+
+| **KEYS** | **ACTION** | **NOTES** |
+|---|---|---|
+| `<leader>bb` | Toggles a breakpoint | `<leader>d` is already delete (1.8), so debugging lives under `b`. |
+| `<leader>bc` | Sets a conditional breakpoint | Asks for the condition. |
+| `<leader>bv` | Toggles the debug panel |  |
+| `<leader>bq` | Stops the session |  |
+| `<F5>` | Starts or continues |  |
+| `<F6>` / `<F7>` / `<F8>` | Step over, into, and out | macOS uses F11 to show the desktop, so the usual F10 to F12 are avoided. |
+
+All keymaps in 9.2 and 9.3 live in `plugins/keymaps.lua`.
